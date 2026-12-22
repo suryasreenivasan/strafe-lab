@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strafe Lab: plan and simulate FTC autonomous routines</title>
+<meta name="description" content="Draw an FTC autonomous routine, simulate a mecanum robot driving it, and export Pedro Pathing 3 Java.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23232a2e'/%3E%3Cpath d='M7 26C7 12 25 20 25 6' fill='none' stroke='%23ffb020' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script>try { const t = localStorage.getItem('strafe-lab-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<header>
+  <h1>Strafe Lab</h1>
+  <label class="name"><span class="sr">Routine name</span><input id="name" maxlength="40" spellcheck="false" autocomplete="off"></label>
+  <span id="alliance" class="chip"></span>
+  <div class="group" role="group" aria-label="History">
+    <button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+  </div>
+  <div class="group" role="group" aria-label="File">
+    <button id="open">Open</button><button id="save" title="Download this plan as JSON (Ctrl+S)">Save</button>
+    <button id="mirror" aria-haspopup="dialog">Mirror</button>
+    <button id="new" aria-haspopup="dialog">New</button>
+  </div>
+  <button id="export" class="main" aria-haspopup="dialog">Export Java</button>
+  <button id="theme" aria-label="Switch between light and dark">Theme</button>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+</header>
+
+<main>
+  <section class="stage" aria-label="Field">
+    <div class="tools" role="group" aria-label="Field tools" id="tools">
+      <button data-tool="select" aria-pressed="true" title="Select and drag (V)">Select</button>
+      <button data-tool="line" aria-pressed="false" title="Click the field to add a straight drive (L)">+ Line</button>
+      <button data-tool="curve" aria-pressed="false" title="Click the field to add a curved drive (C)">+ Curve</button>
+      <button data-tool="obstacle" aria-pressed="false" title="Drag on the field to draw an obstacle (O)">+ Obstacle</button>
+      <button id="addAction">+ Action</button>
+      <button id="addWait">+ Wait</button>
+      <span id="hint"></span>
+    </div>
+    <div class="canvas-wrap" id="wrap">
+      <canvas id="field" tabindex="0" role="application" aria-label="Field editor. Press N and P to move between points, arrow keys to nudge, Delete to remove, Space to play. Every value can also be typed in the step list."></canvas>
+    </div>
+    <div class="legend" aria-hidden="true"><span><i class="k plan"></i>planned</span><span><i class="k real"></i>simulated</span><span id="readout"></span></div>
+    <div class="transport">
+      <button id="play" class="main">Play</button>
+      <label class="speed"><span class="sr">Playback speed</span><select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+      <div class="track">
+        <div id="blocks" aria-hidden="true"></div>
+        <input type="range" id="scrub" min="0" max="30" step="0.02" value="0" aria-label="Time in the routine">
+      </div>
+      <output id="clock"></output>
+    </div>
+  </section>
+
+  <aside>
+    <div class="summary">
+      <div><b id="total"></b><span>of 30 s, simulated</span></div>
+      <div><b id="planned"></b><span>planned</span></div>
+      <div><b id="error"></b><span>largest path error</span></div>
+    </div>
+    <ul id="warnings" aria-label="Problems"></ul>
+    <div class="tabs" role="tablist" aria-label="Settings">
+      <button role="tab" id="tab-steps" aria-controls="panel" aria-selected="true">Steps</button>
+      <button role="tab" id="tab-robot" aria-controls="panel" aria-selected="false" tabindex="-1">Robot</button>
+      <button role="tab" id="tab-follower" aria-controls="panel" aria-selected="false" tabindex="-1">Follower</button>
+      <button role="tab" id="tab-field" aria-controls="panel" aria-selected="false" tabindex="-1">Field</button>
+    </div>
+    <div id="panel" role="tabpanel" aria-labelledby="tab-steps"></div>
+  </aside>
+</main>
+<div id="live" class="sr" aria-live="polite"></div>
+
+<dialog id="exportBox" aria-labelledby="exportTitle">
+  <h2 id="exportTitle">Java for Pedro Pathing 3</h2>
+  <p class="caution"><strong>Not tested on a robot.</strong> The code compiles against Pedro 3.0.2 and Ivy 1.1.1, but only your robot can show that it works. Try it on blocks first, then at low power with someone ready to press STOP.</p>
+  <label class="row">Your method that builds the Follower <input id="factory" spellcheck="false" autocomplete="off"></label>
+  <pre id="java" tabindex="0" aria-label="Exported Java"></pre>
+  <div class="actions"><button id="copy" class="main">Copy</button><button id="download">Download .java</button><button data-close>Close</button></div>
+</dialog>
+<dialog id="mirrorBox" aria-labelledby="mirrorTitle">
+  <h2 id="mirrorTitle">Mirror for the other alliance</h2>
+  <p>Pick the one that matches how this season's field is laid out. Mirroring twice brings the plan back, and Undo works too.</p>
+  <div class="actions"><button id="rotate" class="main">Rotate 180°</button><button id="reflect">Flip left to right</button><button data-close>Cancel</button></div>
+</dialog>
+<dialog id="newBox" aria-labelledby="newTitle">
+  <h2 id="newTitle">Start a new plan</h2>
+  <p>This replaces the current plan. Undo brings it back until you close the page.</p>
+  <div class="actions"><button id="blank" class="main">Empty field</button><button id="sample">Sample routine</button><button data-close>Cancel</button></div>
+</dialog>
+<script src="js/geometry.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/motion.js"></script>
+<script src="js/export.js"></script>
+<script src="js/view.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
