@@ -110,9 +110,12 @@
     ok('sample tracks within 3 in', clean.sim.maxErr < 3, 'max ' + clean.sim.maxErr.toFixed(2) + ' in');
     const join = clean.route.blocks.find(b => b.kind === 'path' && b.first !== b.last);
     ok('drive-through join keeps moving', join && Math.min(...join.samples.slice(5, -5).map(q => q.v)) > 5);
-    p.follower.push = 40;
+    p.follower.push = 15;
     const rough = M.run(p);
-    ok('disturbance makes tracking worse, and repeats for one seed', rough.sim.maxErr > clean.sim.maxErr && rough.sim.maxErr === M.run(p).sim.maxErr);
+    ok('disturbance makes tracking worse, and repeats for one seed', rough.sim.maxErr > clean.sim.maxErr && rough.sim.maxErr === M.run(p).sim.maxErr, 'max ' + rough.sim.maxErr.toFixed(2) + ' in');
+    const worst = Math.max(...[1, 2, 3, 4, 5, 6, 7, 8].map(n => { p.follower.seed = n; return M.run(p).sim.maxErr; }));
+    ok('even the strongest pushes keep the robot within 12 in', worst < 12, 'worst of 8 patterns ' + worst.toFixed(2) + ' in');
+    p.follower.seed = 1;
     p.follower.push = 0; p.follower.kP = 0;
     ok('no position gain tracks worse', M.run(p).sim.rmsErr > clean.sim.rmsErr);
   });

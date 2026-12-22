@@ -12,7 +12,7 @@
       length: [6, 24, 17.7], width: [6, 24, 17.7], vForward: [5, 120, 59.6], vStrafe: [5, 120, 47.7],
       accel: [5, 200, 55], turnRate: [30, 720, 260], turnAccel: [60, 3000, 900], cruise: [20, 100, 85],
     },
-    follower: { kP: [0, 25, 6], kD: [0, 3, 0.2], kPh: [0, 25, 8], kDh: [0, 3, 0.1], push: [0, 80, 0], seed: [1, 9999, 1] },
+    follower: { kP: [0, 25, 6], kD: [0, 3, 0.2], kPh: [0, 25, 8], kDh: [0, 3, 0.1], push: [0, 15, 0], seed: [1, 9999, 1] },
   };
   const MODES = ['tangent', 'reverse', 'constant', 'linear'];
   const MAX_STEPS = 60, MAX_CTRL = 4, MAX_OBSTACLES = 30;

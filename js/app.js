@@ -61,13 +61,18 @@
     if (dir < 0 ? !history.canUndo : !history.canRedo) return;
     replace(dir < 0 ? history.undo() : history.redo(), dir < 0 ? 'Undone' : 'Redone');
   }
-  function select(sel, focusPanel) {
+  function select(sel) {
     st.sel = sel; dirty = true;
     const isObstacle = sel && st.plan.obstacles.some(o => o.id === sel.id);
     if (sel && (isObstacle ? tab !== 'field' : tab !== 'steps')) tab = isObstacle ? 'field' : 'steps';
     panel();
     const on = $('panel').querySelector('.on');
-    if (on && focusPanel !== false) on.scrollIntoView({ block: 'nearest' });
+    const side = document.querySelector('aside');
+    if (on && side.scrollHeight > side.clientHeight + 2) { // scroll the panel only, never the page
+      const a = on.getBoundingClientRect(), b = side.getBoundingClientRect();
+      if (a.bottom > b.bottom - 8) side.scrollTop += Math.min(a.bottom - b.bottom + 14, a.top - b.top - 14);
+      else if (a.top < b.top + 8) side.scrollTop += a.top - b.top - 14;
+    }
   }
   function insert(s) {
     if (st.plan.steps.length >= P.MAX_STEPS) return say('A plan can have at most ' + P.MAX_STEPS + ' steps.');
@@ -82,13 +87,17 @@
     for (let k = 0; k < i; k++) if (st.plan.steps[k].type === 'drive') at = st.plan.steps[k];
     return at;
   }
+  function headingBefore(i) {
+    while (--i >= 0) if (st.plan.steps[i].type === 'drive') return P.round(L.geo.wrapDeg(st.result.route.drives[i].endHeading / L.geo.DEG));
+    return st.plan.start.h;
+  }
   function addDrive(p, curved) {
     let i = st.sel ? indexOf(st.sel.id) + 1 : st.plan.steps.length;
     if (st.sel && st.sel.id !== 'start' && i === 0) i = st.plan.steps.length; // an obstacle was selected
     if (i === st.plan.steps.length && st.sel && indexOf(st.sel.id) < 0 && st.sel.id !== 'start') st.sel = null;
     const a = endBefore(i), ctrl = [];
     if (curved) ctrl.push(inField({ x: (a.x + p.x) / 2 - (p.y - a.y) * .3, y: (a.y + p.y) / 2 + (p.x - a.x) * .3 }));
-    insert({ type: 'drive', x: p.x, y: p.y, ctrl, mode: 'tangent', h: Math.round((st.result.route.end.h || 0)), stop: true });
+    insert({ type: 'drive', x: p.x, y: p.y, ctrl, mode: 'constant', h: headingBefore(i), stop: true });
   }
   function remove() {
     const s = st.sel;
@@ -218,7 +227,7 @@
   }
   const TEXT = {
     robot: { note: 'Starting values are the tuned speeds from the Firebytes 32734 code. Use your own from Pedro’s tuners.',
-      length: 'Length (in)', width: 'Width (in)', vForward: 'Top speed forward (in/s)', vStrafe: 'Top speed sideways (in/s)', accel: 'Acceleration (in/s²)', turnRate: 'Turning speed (°/s)', turnAccel: 'Turning acceleration (°/s²)', cruise: 'Speed used by the plan (%)' },
+      length: 'Length (in)', width: 'Width (in)', vForward: 'Top speed forward (in/s)', vStrafe: 'Top speed sideways (in/s)', accel: 'Acceleration (in/s²)', turnRate: 'Turning speed (°/s)', turnAccel: 'Turning acceleration (°/s²)', cruise: 'Share of these limits the plan uses (%)' },
     follower: { note: 'The follower corrects the robot toward the plan. These gains belong to this simulation; they are not Pedro’s, so don’t copy them to your robot.',
       kP: 'Position gain (kP)', kD: 'Speed gain (kD)', kPh: 'Heading gain (kP)', kDh: 'Turning speed gain (kD)', push: 'Random pushes (in/s²)', seed: 'Push pattern' },
   };
@@ -286,7 +295,7 @@
     canvas.setPointerCapture(e.pointerId);
     if (st.tool === 'obstacle') { drag = { kind: 'draw', from: snap(p), id: e.pointerId }; return; }
     const t = hit(p, e.pointerType === 'touch');
-    select(t ? t.sel : null, false);
+    select(t ? t.sel : null);
     if (t && t.kind !== 'none') drag = Object.assign({}, t, { id: e.pointerId, off: t.kind === 'heading' ? null : { x: t.obj.x - p.x, y: t.obj.y - p.y } });
   });
   canvas.addEventListener('pointermove', e => {

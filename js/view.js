@@ -12,7 +12,7 @@
     resize() {
       const w = Math.max(1, this.c.clientWidth), h = Math.max(1, this.c.clientHeight), d = root.devicePixelRatio || 1;
       if (this.c.width !== Math.round(w * d) || this.c.height !== Math.round(h * d)) { this.c.width = Math.round(w * d); this.c.height = Math.round(h * d); }
-      this.d = d; this.w = w; this.pad = w < 480 ? 18 : 24; this.k = (Math.min(w, h) - this.pad - 6) / this.size;
+      this.d = d; this.w = w; this.pad = 26; this.k = (Math.min(w, h) - this.pad - 6) / this.size;
     }
     sx(x) { return this.pad + x * this.k; }
     sy(y) { return 6 + (this.size - y) * this.k; }

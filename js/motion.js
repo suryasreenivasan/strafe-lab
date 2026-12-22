@@ -45,7 +45,8 @@
 
   /** Give every sample of a chain a speed and a time: a speed cap, then a forward and a backward pass. */
   function profile(samples, robot) {
-    const A = robot.accel * MARGIN, AT = robot.turnAccel * DEG * MARGIN, n = samples.length;
+    const share = robot.cruise / 100 * MARGIN; // the rest is headroom for the follower's corrections
+    const A = robot.accel * share, AT = robot.turnAccel * DEG * share, n = samples.length;
     const cap = samples.map(p => {
       const d = p.phi - p.th;
       const v = robot.cruise / 100 / wheelLoad(robot, Math.cos(d), Math.sin(d), p.dth);
