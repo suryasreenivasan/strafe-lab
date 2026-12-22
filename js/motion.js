@@ -198,29 +198,32 @@
   }
 
   /** Everything worth telling the user, in step order. `step` is an index, or -1 for the start or whole routine. */
-  function check(plan, route, sim) {
+  function check(plan, route, sim, season) {
     const out = [], seen = new Set(), R = plan.robot;
     const add = (level, step, text, t) => { const key = step + text; if (!seen.has(key)) { seen.add(key); out.push({ level, step, text, t }); } };
+    const solids = (plan.season === 'biobuzz' ? L.biobuzz.elements(plan.field).solids : []).concat(plan.obstacles);
     const look = (x, y, th, tol) => {
       const c = robotCorners(x, y, th, R.length, R.width);
-      return { wall: outsideField(c, plan.field, tol), hit: plan.obstacles.some(o => hitsRect(c, o)) };
+      const o = solids.find(q => hitsRect(c, q));
+      return { wall: outsideField(c, plan.field, tol), hit: o && (o.name || 'an obstacle') };
     };
     const bad = new Set();
     const s = look(plan.start.x, plan.start.y, plan.start.h * DEG, 0.1);
     if (s.wall) { add('bad', -1, 'Start: the robot is partly outside the field.'); bad.add('-1w'); }
-    if (s.hit) { add('bad', -1, 'Start: the robot overlaps an obstacle.'); bad.add('-1h'); }
+    if (s.hit) { add('bad', -1, `Start: the robot overlaps ${s.hit}.`); bad.add('-1h'); }
     for (const b of route.blocks) if (b.kind === 'path') for (const p of b.samples) {
       const r = look(p.x, p.y, p.th, 0.1);
       if (r.wall && !bad.has(p.step + 'w')) { bad.add(p.step + 'w'); add('bad', p.step, 'leaves the field.'); }
-      if (r.hit && !bad.has(p.step + 'h')) { bad.add(p.step + 'h'); add('bad', p.step, 'hits an obstacle.'); }
+      if (r.hit && !bad.has(p.step + 'h')) { bad.add(p.step + 'h'); add('bad', p.step, `hits ${r.hit}.`); }
     }
     // Then the simulated robot, for trouble the plan alone doesn't show.
     const near = (i, k) => bad.has(i + k) || bad.has((i - 1) + k) || (i === 0 && bad.has('-1' + k));
     for (let i = 0; i < sim.log.length; i += 3) {
       const e = sim.log[i], r = look(e.x, e.y, e.th, 0.25);
       if (r.wall && !near(e.step, 'w')) { bad.add(e.step + 'w'); add('bad', e.step, 'is planned inside the field, but the simulated robot drifts over the edge.', e.t); }
-      if (r.hit && !near(e.step, 'h')) { bad.add(e.step + 'h'); add('bad', e.step, 'is planned clear, but the simulated robot drifts into an obstacle.', e.t); }
+      if (r.hit && !near(e.step, 'h')) { bad.add(e.step + 'h'); add('bad', e.step, `is planned clear, but the simulated robot drifts into ${r.hit}.`, e.t); }
     }
+    if (season) for (const w of season.warnings) add(w.level, w.step, w.text);
     for (const n of route.notes) add(n.level, n.step, n.text);
     for (const i of sim.late) add('warn', i, 'never settles close enough to its end point. Check the follower gains.');
     if (sim.time > AUTO_SECONDS) add('bad', -1, `The routine takes ${sim.time.toFixed(1)} s, ${(sim.time - AUTO_SECONDS).toFixed(1)} s over the 30 s autonomous period.`);
@@ -230,7 +233,9 @@
 
   function run(plan) {
     const route = build(plan), sim = simulate(plan, route);
-    return { route, sim, warnings: check(plan, route, sim) };
+    const outline = (x, y, th) => robotCorners(x, y, th, plan.robot.length, plan.robot.width);
+    const season = plan.season === 'biobuzz' ? L.biobuzz.rules(plan, route, sim, outline) : null;
+    return { route, sim, season, warnings: check(plan, route, sim, season) };
   }
 
   /** Move a drive's first control point so it leaves in the direction the previous drive arrives. */

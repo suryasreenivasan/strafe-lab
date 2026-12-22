@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = StrafeLab, P = L.plan, M = L.motion, $ = id => document.getElementById(id);
-  const KEY = 'strafe-lab-plan';
+  const KEY = 'strafe-lab-plan', FIELD_NOTE = 'BIOBUZZ positions come from the Competition Manual (TU14) and its figures, so allow about an inch. Only the two hive frame rails and the flowers block the robot: it can drive under the hives. Balls are shown where the match starts and don’t move.';
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
 
   let plan = P.sample();
@@ -134,6 +134,9 @@
       return h('li', { className: w.level }, h('button', { onclick: () => { if (s) select({ id: s.id, ctrl: null }); if (w.t != null) seek(w.t); else if (s) { const sp = sim.spans.find(x => x.step === w.step); if (sp) seek(sp.t0); } } },
         h('b', {}, { bad: 'Problem: ', warn: 'Check: ', info: 'Note: ' }[w.level]), s ? `step ${w.step + 1} (${describe(s)}) ${w.text}` : w.text));
     }) : [h('li', { className: 'fine' }, st.plan.steps.length ? 'No problems found. The robot stays on the field and clear of obstacles.' : 'Pick + Line or + Curve, then click the field to add the first drive.')]));
+    const se = st.result.season, tell = (id, done, yes, no) => { $(id).textContent = (done ? '✓ ' : '– ') + (done ? yes : no); $(id).className = done ? 'done' : ''; };
+    $('points').hidden = !se;
+    if (se) { tell('leave', se.leave, 'Leaves the wall, 3 pts', 'Doesn’t leave the wall'); tell('park', se.park, 'Parks in the loading zone, 5 pts', 'Doesn’t end parked'); }
     const end = Math.max(M.AUTO_SECONDS, sim.time);
     $('scrub').max = sim.time > 0 ? end : M.AUTO_SECONDS;
     $('blocks').replaceChildren(...sim.spans.map(b => {
@@ -153,8 +156,7 @@
   function buttons() {
     $('undo').disabled = !history.canUndo; $('redo').disabled = !history.canRedo;
     if (document.activeElement !== $('name')) $('name').value = st.plan.name;
-    $('alliance').textContent = st.plan.alliance === 'red' ? 'Red alliance' : 'Blue alliance';
-    $('alliance').dataset.side = st.plan.alliance;
+    for (const c of ['red', 'blue']) $(c).setAttribute('aria-pressed', st.plan.alliance === c);
     $('addAction').disabled = $('addWait').disabled = st.plan.steps.length >= P.MAX_STEPS;
   }
 
@@ -173,7 +175,7 @@
     const box = $('panel'), active = document.activeElement, key = box.contains(active) && active.dataset.key;
     box.setAttribute('aria-labelledby', 'tab-' + tab);
     for (const b of document.querySelectorAll('[role=tab]')) { const on = b.id === 'tab-' + tab; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
-    box.replaceChildren(...{ steps: stepsPanel, robot: () => sliders('robot'), follower: () => sliders('follower'), field: fieldPanel }[tab]());
+    box.replaceChildren(...{ steps: stepsPanel, robot: () => sliders('robot'), follower: () => sliders('follower'), field: fieldPanel }[tab]().filter(Boolean));
     if (key) { const again = [...box.querySelectorAll('[data-key]')].find(e => e.dataset.key === key && !e.disabled) || box.querySelector('.on > button'); if (again) again.focus({ preventScroll: true }); }
   }
   function row(id, n, what, time, edit) {
@@ -246,7 +248,9 @@
   function fieldPanel() {
     const S = st.plan.field;
     return [
-      h('p', { className: 'note' }, 'Origin is the bottom-left corner. 0° faces right and angles go counterclockwise, as in Pedro Pathing. The nominal field is 144 in; many teams measure about 141.5 in between the walls.'),
+      h('p', { className: 'note' }, 'Origin is the bottom-left corner. 0° faces right and angles go counterclockwise, as in Pedro Pathing. The field is nominally 144 in, but about 141.5 in between the walls.'),
+      h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: st.plan.season === 'biobuzz', 'data-key': 'season', onchange: e => { st.plan.season = e.target.checked ? 'biobuzz' : 'none'; commit(); } }), 'BIOBUZZ field and AUTO rules (2026-27)'),
+      st.plan.season === 'biobuzz' ? h('p', { className: 'note', style: 'margin-top:8px' }, FIELD_NOTE) : null,
       h('div', { className: 'fields', style: 'margin-bottom:14px' }, h('label', {}, 'Field size (in)', h('input', { type: 'number', min: 100, max: 160, step: 0.5, value: S, 'data-key': 'size', onchange: e => {
         const v = parseFloat(e.target.value); if (isFinite(v)) { const p = JSON.parse(JSON.stringify(st.plan)); p.field = clamp(v, 100, 160); replace(withIds(P.clean(p), st.plan)); } else e.target.value = S; } }))),
       h('ol', { className: 'steps' }, ...st.plan.obstacles.map((o, i) => row(o.id, i + 1, `Obstacle at ${o.x}, ${o.y}`, `${o.w} × ${o.h}`, () => [
@@ -408,12 +412,13 @@
   $('addWait').onclick = () => insert({ type: 'wait', ms: 500 });
   $('tools').addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) tool(b.dataset.tool); });
   for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
-  $('mirror').onclick = () => $('mirrorBox').showModal();
-  const flip = how => { $('mirrorBox').close(); replace(P.mirror(st.plan, how), 'Mirrored for the other alliance'); };
+  // Alliance mode: the routine moves to the other side. BIOBUZZ has rotational symmetry; on a plain field, ask.
+  const flip = how => { $('mirrorBox').close(); st.sel = st.sel && { id: st.sel.id, ctrl: st.sel.ctrl }; const p = P.mirror(st.plan, how); replace(p, `Now the ${p.alliance} alliance`); };
+  for (const c of ['red', 'blue']) $(c).onclick = () => { if (st.plan.alliance === c) return; if (st.plan.season === 'biobuzz') flip('rotate'); else $('mirrorBox').showModal(); };
   $('rotate').onclick = () => flip('rotate');
   $('reflect').onclick = () => flip('reflect');
   $('new').onclick = () => $('newBox').showModal();
-  const fresh = p => { $('newBox').close(); st.sel = null; st.time = 0; play(false); replace(p, 'New plan'); };
+  const fresh = p => { $('newBox').close(); if (st.plan.alliance === 'blue') p = P.mirror(p); st.sel = null; st.time = 0; play(false); replace(p, 'New plan'); };
   $('blank').onclick = () => fresh(P.blank());
   $('sample').onclick = () => fresh(P.sample());
 

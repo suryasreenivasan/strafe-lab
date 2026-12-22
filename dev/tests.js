@@ -114,7 +114,7 @@
     const rough = M.run(p);
     ok('disturbance makes tracking worse, and repeats for one seed', rough.sim.maxErr > clean.sim.maxErr && rough.sim.maxErr === M.run(p).sim.maxErr, 'max ' + rough.sim.maxErr.toFixed(2) + ' in');
     const worst = Math.max(...[1, 2, 3, 4, 5, 6, 7, 8].map(n => { p.follower.seed = n; return M.run(p).sim.maxErr; }));
-    ok('even the strongest pushes keep the robot within 12 in', worst < 12, 'worst of 8 patterns ' + worst.toFixed(2) + ' in');
+    ok('even the strongest pushes keep the robot within 15 in', worst < 15, 'worst of 8 patterns ' + worst.toFixed(2) + ' in');
     p.follower.seed = 1;
     p.follower.push = 0; p.follower.kP = 0;
     ok('no position gain tracks worse', M.run(p).sim.rmsErr > clean.sim.rmsErr);
@@ -124,7 +124,7 @@
     const has = (p, word) => M.run(p).warnings.some(w => w.text.includes(word));
     let p = P.sample(); p.steps[1].x = 4;
     ok('warns when the robot leaves the field', has(p, 'leaves the field'));
-    p = P.sample(); p.obstacles.push({ id: 'o9', x: 30, y: 60, w: 6, h: 6 });
+    p = P.sample(); p.obstacles.push({ id: 'o9', x: 30, y: 62, w: 6, h: 6 });
     ok('warns when the robot hits an obstacle', has(p, 'hits an obstacle'));
     p = P.sample(); p.steps[0].ms = 20000;
     ok('warns when over 30 s', has(p, 'over the 30 s'));
@@ -150,13 +150,37 @@
       ok(`${how} keeps the planned time`, worst < 0.02, 'worst ' + worst.toExponential(1) + ' s');
     }
     const s = P.mirror(P.sample(), 'rotate');
-    ok('rotate moves (56, 10, 90) to (88, 134, -90)', s.start.x === 88 && s.start.y === 134 && s.start.h === -90 && s.alliance === 'blue');
+    ok('blue mode moves the start (57.8, 8.85, 90) to (83.7, 132.65, -90)', s.start.x === 83.7 && s.start.y === 132.65 && s.start.h === -90 && s.alliance === 'blue');
+  });
+
+  test('biobuzz', () => {
+    const E = L => StrafeLab.biobuzz.elements(L), e = E(141.5), n = k => e.balls.filter(b => b.kind === k).length;
+    ok('40 pollen: 16 in flowers, 8 in gardens, 16 preloaded', e.flowers.reduce((a, f) => a + f.pollen, 0) === 16 && n('pollen') === 8 && n('preload') === 16);
+    ok('4 flowers, 4 hive cells (2 up), 6 nectar in the hives', e.flowers.length === 4 && e.cells.length === 4 && e.cells.filter(c => c.up).length === 2 && n('nectar') === 6);
+    const near = (a, b) => Math.abs(a - b) < 1e-9;
+    ok('the field is the same turned 180 degrees', ['solids', 'zones', 'cells'].every(k => e[k].filter(o => o.side === 'red').every(o => e[k].some(q => q.side === 'blue' && near(q.x, 141.5 - o.x - o.w) && near(q.y, 141.5 - o.y - o.h)))));
+    const rails = e.solids.filter(o => o.kind === 'rail').sort((a, b) => a.x - b.x);
+    ok('hive frame is 49.46 by 38.95 in', near(rails[1].x + rails[1].w - rails[0].x, 49.46) && near(rails[0].h, 38.95));
+    const go = (start, steps, side) => { const p = P.blank(); p.start = start; p.steps = steps.map((s, i) => Object.assign({ id: 's' + i, type: 'drive', ctrl: [], mode: 'constant', h: 90, stop: true }, s)); if (side) p.alliance = side; return M.run(p); };
+    const says = (r, t) => r.warnings.some(w => w.text.includes(t));
+    ok('driving under a hive is allowed', !says(go({ x: 58.5, y: 8.85, h: 90 }, [{ x: 58.5, y: 110 }]), 'hits'));
+    ok('driving into the frame rail is caught', says(go({ x: 45, y: 8.85, h: 90 }, [{ x: 45, y: 110 }]), 'hits the HIVE frame'));
+    ok('driving into a flower is caught', says(go({ x: 20, y: 8.85, h: 90 }, [{ x: 12, y: 47 }]), 'hits a FLOWER'));
+    ok('crossing the middle is flagged for red, and the same place is fine for blue', says(go({ x: 57, y: 8.85, h: 90 }, [{ x: 90, y: 20 }]), 'blue half') && !says(go({ x: 100, y: 132.6, h: -90 }, [{ x: 90, y: 20, h: -90 }], 'blue'), 'half'));
+    ok('illegal starts are flagged', says(go({ x: 40, y: 30, h: 90 }, []), 'touch the field wall') && says(go({ x: 8.85, y: 106, h: 90 }, []), 'loading zone') && says(go({ x: 70, y: 8.85, h: 90 }, []), 'fully on the red half'));
+    const red = M.run(P.sample()), blue = M.run(P.mirror(P.sample()));
+    ok('sample is clean, leaves and parks on both alliances', [red, blue].every(r => r.warnings.length === 0 && r.season.leave && r.season.park), JSON.stringify([red.warnings, blue.warnings]));
+    ok('both alliances take the same time', Math.abs(red.sim.time - blue.sim.time) < 0.05);
+    const plain = Object.assign(P.blank(), { season: 'none', start: { x: 40, y: 30, h: 90 } });
+    ok('a plain field has no season rules', M.run(plain).season === null && M.run(plain).warnings.length === 0);
   });
 
   test('files', () => {
     ok('save then load gives the same plan', plans.every(p => JSON.stringify(P.clean(JSON.parse(JSON.stringify(p)))) === JSON.stringify(p)));
     let threw = 0;
     for (const bad of [null, 5, {}, { start: 1 }, { start: {}, steps: [], version: 9 }]) try { P.clean(bad); } catch (e) { threw++; }
+    const old = P.clean({ version: 1, field: 144, start: { x: 56, y: 10, h: 90 }, steps: [], obstacles: [{ id: 'o1', x: 50, y: 58, w: 44, h: 28 }, { id: 'o2', x: 5, y: 5, w: 9, h: 9 }] });
+    ok('older plans open on the BIOBUZZ field, without the stand-in box', old.season === 'biobuzz' && old.field === 144 && old.obstacles.length === 1 && old.obstacles[0].x === 5);
     ok('files that are not plans are refused', threw === 5);
     const odd = P.clean({ start: { x: 'a', y: 1e99, h: null }, steps: [null, { type: 'drive', x: NaN, ctrl: 'no' }, { type: 'boom' }, { type: 'wait', ms: -5 }], obstacles: [null, {}], robot: { accel: -1 } });
     ok('damaged values are repaired', odd.steps.length === 2 && odd.obstacles.length === 1 && odd.robot.accel === 5 && isFinite(M.run(odd).sim.time));

@@ -134,7 +134,7 @@ class Browser:
     def goto(self, url):
         self.call("Page.navigate", url=url)
         for _ in range(200):
-            if self.js("return document.readyState") == "complete":
+            if self.js("return location.href !== 'about:blank' && document.readyState") == "complete":
                 break
             time.sleep(0.05)
         time.sleep(0.4)

@@ -7,16 +7,16 @@
     constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d'); this.size = 144; this.colors = {}; this.readColors(); }
     readColors() {
       const s = getComputedStyle(document.documentElement);
-      for (const k of ['bg', 'ink', 'soft', 'mat', 'mat2', 'seam', 'plan', 'real', 'robot', 'red', 'blue', 'block', 'bad', 'pick']) this.colors[k] = s.getPropertyValue('--' + k).trim();
+      for (const k of ['bg', 'ink', 'soft', 'mat', 'mat2', 'seam', 'plan', 'real', 'robot', 'red', 'blue', 'block', 'bad', 'pick', 'pollen', 'pollen-edge', 'hive-red', 'hive-blue']) this.colors[k] = s.getPropertyValue('--' + k).trim();
     }
     resize() {
       const w = Math.max(1, this.c.clientWidth), h = Math.max(1, this.c.clientHeight), d = root.devicePixelRatio || 1;
       if (this.c.width !== Math.round(w * d) || this.c.height !== Math.round(h * d)) { this.c.width = Math.round(w * d); this.c.height = Math.round(h * d); }
-      this.d = d; this.w = w; this.pad = 26; this.k = (Math.min(w, h) - this.pad - 6) / this.size;
+      this.d = d; this.w = w; this.pad = 40; this.top = 8; this.k = (Math.min(w, h) - this.pad - 14) / this.size;
     }
     sx(x) { return this.pad + x * this.k; }
-    sy(y) { return 6 + (this.size - y) * this.k; }
-    toField(px, py) { return { x: (px - this.pad) / this.k, y: this.size - (py - 6) / this.k }; }
+    sy(y) { return this.top + (this.size - y) * this.k; }
+    toField(px, py) { return { x: (px - this.pad) / this.k, y: this.size - (py - this.top) / this.k }; }
 
     poly(pts, close) {
       const g = this.g; g.beginPath();
@@ -45,9 +45,11 @@
       g.fillStyle = C.soft; g.font = '11px ui-monospace, Consolas, monospace';
       for (let v = 0; v <= S; v += 24) {
         g.textAlign = v === 0 ? 'left' : v > S - 6 ? 'right' : 'center'; g.textBaseline = 'top'; g.fillText(v, this.sx(v), this.sy(0) + 5);
-        g.textAlign = 'right'; g.textBaseline = v > S - 6 ? 'top' : v === 0 ? 'bottom' : 'middle'; g.fillText(v, this.pad - 4, this.sy(v));
+        g.textAlign = 'right'; g.textBaseline = v > S - 6 ? 'top' : v === 0 ? 'bottom' : 'middle'; g.fillText(v, this.pad - 14, this.sy(v));
       }
-      g.save(); g.beginPath(); g.rect(this.sx(0) - 14, 0, S * k + 20, S * k + 18); g.clip();
+      g.save(); g.beginPath(); g.rect(this.sx(0) - 13, 0, S * k + 27, S * k + 20); g.clip();
+      const season = st.plan.season === 'biobuzz' ? L.biobuzz.elements(S) : null;
+      if (season) this.floor(season);
 
       for (const o of st.plan.obstacles) this.obstacle(o, st.sel && st.sel.id === o.id);
       if (st.draft) this.obstacle(st.draft, true);
@@ -67,8 +69,51 @@
         this.poly(route.drives[i].samples); g.stroke(); g.setLineDash([]);
       }
       this.robot(sim.log[cut - 1], R, side);
+      if (season) this.hives(season); // above the robot, because it can drive underneath
       this.handles(st, side);
       g.restore();
+    }
+
+    box(o) { return [this.sx(o.x), this.sy(o.y + o.h), o.w * this.k, o.h * this.k]; }
+    ball(b, r, fill, edge) { const g = this.g; g.beginPath(); g.arc(this.sx(b.x), this.sy(b.y), Math.max(2.5, r * this.k), 0, 7); g.fillStyle = fill; g.fill(); g.strokeStyle = edge; g.lineWidth = 1; g.stroke(); }
+    label(text, x, y, color, turn) {
+      if (this.k < 2.6) return; // too small to read
+      const g = this.g; g.save(); g.translate(this.sx(x), this.sy(y)); if (turn) g.rotate(-Math.PI / 2);
+      g.fillStyle = color; g.font = '600 11px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 0, 0); g.restore();
+    }
+    /** BIOBUZZ parts on the floor and walls. */
+    floor(E) {
+      const g = this.g, C = this.colors, S = this.size;
+      g.strokeStyle = C.soft; g.lineWidth = 1.5; g.setLineDash([3, 5]); this.poly([{ x: S / 2, y: 0 }, { x: S / 2, y: S }]); g.stroke(); g.setLineDash([]);
+      for (const z of E.zones) {
+        g.fillStyle = C[z.side]; g.globalAlpha = z.kind === 'garden' ? .75 : .2; g.fillRect(...this.box(z)); g.globalAlpha = 1;
+        if (z.kind === 'loading') { g.strokeStyle = C[z.side]; g.lineWidth = 2.5; g.strokeRect(...this.box(z)); this.label(z.name, z.x + z.w / 2, z.y + z.h / 2, C.ink, true); }
+        else this.label(z.name, z.x + z.w / 2 + (z.side === 'red' ? 5 : -5), z.side === 'red' ? 5 : S - 5, C.ink);
+      }
+      for (const o of E.solids) if (o.kind === 'rail') { g.fillStyle = C.soft; g.fillRect(...this.box(o)); }
+      const r = 3.3 * this.k;
+      for (const f of E.flowers) {
+        const x = this.sx(f.x), y = this.sy(f.y);
+        g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(x + r * Math.cos(i * Math.PI / 3), y + r * Math.sin(i * Math.PI / 3)); g.closePath();
+        g.fillStyle = C[f.side]; g.globalAlpha = .35; g.fill(); g.globalAlpha = 1; g.strokeStyle = C[f.side]; g.lineWidth = 2; g.stroke();
+        this.ball(f, L.biobuzz.POLLEN / 2, C.pollen, C['pollen-edge']);
+        const wall = f.x < 10 || f.x > S - 10;
+        this.label('Flower ×' + f.pollen, wall ? f.x + (f.x < 10 ? 11 : -11) : f.x, wall ? f.y + 5.5 : f.y + (f.y < 10 ? 6 : -6), C.ink);
+      }
+      for (const b of E.balls) if (b.kind !== 'nectar') this.ball(b, L.biobuzz.POLLEN / 2, C.pollen, C['pollen-edge']);
+    }
+    hives(E) {
+      const g = this.g, C = this.colors;
+      for (const c of E.cells) {
+        const [x, y, w, h] = this.box(c), dir = c.side === 'red' ? -1 : 1, q = h * .22; // the roof peak points one way
+        g.beginPath();
+        if (dir < 0) { g.moveTo(x, y + h); g.lineTo(x, y + q); g.lineTo(x + w / 2, y); g.lineTo(x + w, y + q); g.lineTo(x + w, y + h); }
+        else { g.moveTo(x, y); g.lineTo(x, y + h - q); g.lineTo(x + w / 2, y + h); g.lineTo(x + w, y + h - q); g.lineTo(x + w, y); }
+        g.closePath(); g.fillStyle = C['hive-' + c.side]; g.globalAlpha = c.up ? .5 : .22; g.fill(); g.globalAlpha = 1;
+        g.strokeStyle = C[c.side]; g.lineWidth = c.up ? 2.5 : 1.5; g.stroke();
+        this.label(c.up ? 'Hive: up' : 'down', c.x + c.w / 2, c.y + c.h * (c.up ? (dir < 0 ? .22 : .78) : .5), C.ink);
+      }
+      for (const b of E.balls) if (b.kind === 'nectar') this.ball(b, L.biobuzz.NECTAR / 2, C[b.side], C.robot);
     }
 
     obstacle(o, on) {

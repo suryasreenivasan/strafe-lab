@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Strafe Lab: plan and simulate FTC autonomous routines</title>
-<meta name="description" content="Draw an FTC autonomous routine, simulate a mecanum robot driving it, and export Pedro Pathing 3 Java.">
+<meta name="description" content="Draw an FTC BIOBUZZ autonomous routine for red or blue, simulate a mecanum robot driving it, and export Pedro Pathing 3 Java.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23232a2e'/%3E%3Cpath d='M7 26C7 12 25 20 25 6' fill='none' stroke='%23ffb020' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script>try { const t = localStorage.getItem('strafe-lab-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
@@ -13,13 +13,14 @@
 <header>
   <h1>Strafe Lab</h1>
   <label class="name"><span class="sr">Routine name</span><input id="name" maxlength="40" spellcheck="false" autocomplete="off"></label>
-  <span id="alliance" class="chip"></span>
+  <div class="alliance" role="group" aria-label="Alliance">
+    <button id="red" aria-pressed="true" title="Red alliance: the left half">Red</button><button id="blue" aria-pressed="false" title="Blue alliance: moves the routine to the right half">Blue</button>
+  </div>
   <div class="group" role="group" aria-label="History">
     <button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
   </div>
   <div class="group" role="group" aria-label="File">
     <button id="open">Open</button><button id="save" title="Download this plan as JSON (Ctrl+S)">Save</button>
-    <button id="mirror" aria-haspopup="dialog">Mirror</button>
     <button id="new" aria-haspopup="dialog">New</button>
   </div>
   <button id="export" class="main" aria-haspopup="dialog">Export Java</button>
@@ -59,6 +60,7 @@
       <div><b id="planned"></b><span>planned</span></div>
       <div><b id="error"></b><span>largest path error</span></div>
     </div>
+    <div id="points"><span id="leave"></span><span id="park"></span></div>
     <ul id="warnings" aria-label="Problems"></ul>
     <div class="tabs" role="tablist" aria-label="Settings">
       <button role="tab" id="tab-steps" aria-controls="panel" aria-selected="true">Steps</button>
@@ -79,8 +81,8 @@
   <div class="actions"><button id="copy" class="main">Copy</button><button id="download">Download .java</button><button data-close>Close</button></div>
 </dialog>
 <dialog id="mirrorBox" aria-labelledby="mirrorTitle">
-  <h2 id="mirrorTitle">Mirror for the other alliance</h2>
-  <p>Pick the one that matches how this season's field is laid out. Mirroring twice brings the plan back, and Undo works too.</p>
+  <h2 id="mirrorTitle">Switch alliance</h2>
+  <p>How is this field laid out? Switching back the same way returns the original plan, and Undo works too.</p>
   <div class="actions"><button id="rotate" class="main">Rotate 180°</button><button id="reflect">Flip left to right</button><button data-close>Cancel</button></div>
 </dialog>
 <dialog id="newBox" aria-labelledby="newTitle">
@@ -90,6 +92,7 @@
 </dialog>
 <script src="js/geometry.js"></script>
 <script src="js/plan.js"></script>
+<script src="js/biobuzz.js"></script>
 <script src="js/motion.js"></script>
 <script src="js/export.js"></script>
 <script src="js/view.js"></script>

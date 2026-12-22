@@ -22,29 +22,28 @@
     for (const k in LIMITS[group]) o[k] = LIMITS[group][k][2];
     return o;
   }
+  /** Empty plan. `season` is 'biobuzz' (field elements and AUTO rules) or 'none' (a plain field). */
   function blank() {
-    return { version: 1, name: 'My Auto', alliance: 'red', field: 144, robot: defaults('robot'), follower: defaults('follower'),
-      start: { x: 56, y: 10, h: 90 }, steps: [], obstacles: [] };
+    return { version: 1, name: 'My Auto', alliance: 'red', season: 'biobuzz', field: 141.5, robot: defaults('robot'), follower: defaults('follower'),
+      start: { x: 57.8, y: 8.85, h: 90 }, steps: [], obstacles: [] };
   }
+  /** Red, starting in front of the HIVE: shoot the preload, empty both red FLOWERS, park. */
   function sample() {
     const p = blank();
-    p.name = 'Two Cycle Sample';
-    p.start = { x: 56, y: 10, h: 90 };
+    p.name = 'Two Flower Sample';
     p.steps = [
-      { id: 's1', type: 'action', name: 'Score preload', ms: 1500 },
-      { id: 's2', type: 'drive', x: 15, y: 47, ctrl: [{ x: 54, y: 44 }], mode: 'linear', h: 180, stop: true },
-      { id: 's3', type: 'action', name: 'Intake', ms: 1000 },
-      { id: 's4', type: 'drive', x: 56, y: 11, ctrl: [{ x: 52, y: 46 }], mode: 'linear', h: 90, stop: true },
-      { id: 's5', type: 'action', name: 'Score', ms: 1500 },
-      { id: 's6', type: 'drive', x: 30, y: 58, ctrl: [{ x: 56, y: 32 }, { x: 30, y: 34 }], mode: 'constant', h: 90, stop: false },
-      { id: 's7', type: 'drive', x: 46, y: 126, ctrl: [{ x: 30, y: 94 }, { x: 46, y: 100 }], mode: 'constant', h: 90, stop: true },
-      { id: 's8', type: 'action', name: 'Intake', ms: 1000 },
-      { id: 's9', type: 'drive', x: 66, y: 130, ctrl: [], mode: 'linear', h: -60, stop: true },
-      { id: 's10', type: 'action', name: 'Score', ms: 1500 },
-      { id: 's11', type: 'drive', x: 12, y: 106, ctrl: [{ x: 44, y: 106 }], mode: 'linear', h: 0, stop: true },
-      { id: 's12', type: 'wait', ms: 250 },
+      { id: 's1', type: 'action', name: 'Shoot preload', ms: 2500 },
+      { id: 's2', type: 'drive', x: 15.5, y: 47.2, ctrl: [{ x: 50, y: 30 }, { x: 36, y: 47.2 }], mode: 'linear', h: 180, stop: true },
+      { id: 's3', type: 'action', name: 'Intake flower', ms: 1500 },
+      { id: 's4', type: 'drive', x: 57.8, y: 10, ctrl: [{ x: 34, y: 46 }, { x: 48, y: 26 }], mode: 'linear', h: 90, stop: true },
+      { id: 's5', type: 'action', name: 'Shoot', ms: 2500 },
+      { id: 's6', type: 'drive', x: 32, y: 60, ctrl: [{ x: 52, y: 24 }, { x: 32, y: 34 }], mode: 'constant', h: 90, stop: false },
+      { id: 's7', type: 'drive', x: 47.2, y: 126, ctrl: [{ x: 32, y: 112 }, { x: 47.2, y: 114 }], mode: 'constant', h: 90, stop: true },
+      { id: 's8', type: 'action', name: 'Intake flower', ms: 1500 },
+      { id: 's9', type: 'drive', x: 60, y: 124, ctrl: [], mode: 'constant', h: 90, stop: true },
+      { id: 's10', type: 'action', name: 'Shoot', ms: 2500 },
+      { id: 's11', type: 'drive', x: 14, y: 106, ctrl: [{ x: 42, y: 106 }], mode: 'constant', h: 90, stop: true },
     ];
-    p.obstacles = [{ id: 'o1', x: 50, y: 58, w: 44, h: 28 }];
     return p;
   }
 
@@ -53,12 +52,14 @@
 
   /** Turn anything parsed from JSON into a safe, complete plan. Throws if it isn't a plan at all. */
   function clean(raw) {
+    upgrade(raw);
     if (!raw || typeof raw !== 'object' || !raw.start || !Array.isArray(raw.steps)) throw new Error('This file is not a Strafe Lab plan.');
     if (raw.version !== undefined && raw.version !== 1) throw new Error('This plan was saved by a newer version of Strafe Lab.');
     const p = blank();
     p.name = text(raw.name, p.name);
     p.alliance = raw.alliance === 'blue' ? 'blue' : 'red';
-    p.field = num(raw.field, 100, 160, 144);
+    p.season = raw.season === 'none' ? 'none' : 'biobuzz';
+    p.field = num(raw.field, 100, 160, raw.season === undefined ? 144 : p.field);
     for (const g of ['robot', 'follower']) {
       for (const k in LIMITS[g]) p[g][k] = num(raw[g] && raw[g][k], LIMITS[g][k][0], LIMITS[g][k][1], LIMITS[g][k][2]);
     }
@@ -81,8 +82,16 @@
     return p;
   }
 
+  /** Plans saved before BIOBUZZ support had a box standing in for the centre structure. The real HIVE replaces it. */
+  function upgrade(raw) {
+    if (raw && raw.season === undefined && Array.isArray(raw.obstacles)) {
+      raw.obstacles = raw.obstacles.filter(o => !(o && o.x === 50 && o.y === 58 && o.w === 44 && o.h === 28));
+    }
+    return raw;
+  }
+
   /** The same routine for the other alliance.
-      'rotate' turns the field 180 deg about its centre; 'reflect' flips it left to right. Doing either twice undoes it. */
+      'rotate' turns the field 180 deg about its centre, which is how BIOBUZZ is laid out; 'reflect' flips it left to right. Doing either twice undoes it. */
   function mirror(plan, how) {
     const p = JSON.parse(JSON.stringify(plan)), S = p.field, rot = how !== 'reflect';
     const move = o => { o.x = round(S - o.x); if (rot) o.y = round(S - o.y); };
@@ -112,5 +121,5 @@
     redo() { if (this.canRedo) this.at++; return JSON.parse(this.stack[this.at]); }
   }
 
-  L.plan = { LIMITS, MODES, MAX_STEPS, MAX_CTRL, MAX_OBSTACLES, blank, sample, clean, mirror, History, round, defaults };
+  L.plan = { LIMITS, MODES, MAX_STEPS, MAX_CTRL, MAX_OBSTACLES, upgrade, blank, sample, clean, mirror, History, round, defaults };
 })(globalThis);
