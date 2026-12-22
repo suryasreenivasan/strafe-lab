@@ -2,11 +2,9 @@
 
 Plan a BIOBUZZ (FTC 2026-27) autonomous routine for red or blue in your browser, watch a simulated mecanum robot try to drive it, and export Java for [Pedro Pathing](https://pedropathing.com) 3.
 
-[![Trailer preview: a simulated robot follows its path, a curve is dragged into shape, and a warning appears when the path hits an obstacle](docs/trailer-preview.webp)](https://suryasreenivasan.github.io/#trailer-strafe-lab)
+[![Trailer preview: a simulated robot follows its path on the BIOBUZZ field, a warning appears when the path hits the hive frame, and the routine flips from red to blue](docs/trailer-preview.webp)](https://suryasreenivasan.github.io/#trailer-strafe-lab)
 
 [▶ Watch the trailer with sound](https://suryasreenivasan.github.io/#trailer-strafe-lab)
-
-The trailer was made before the BIOBUZZ field was added, so it shows a plain field.
 
 **[Open Strafe Lab](https://suryasreenivasan.github.io/strafe-lab/)**
 
