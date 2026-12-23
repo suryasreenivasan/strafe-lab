@@ -362,6 +362,13 @@
     else if (k === 'Escape') { if (st.tool !== 'select') tool('select'); else select(null); }
     else if ({ v: 1, l: 1, c: 1, o: 1 }[k]) tool({ v: 'select', l: 'line', c: 'curve', o: 'obstacle' }[k]);
   });
+  // Phone menu. On wide screens the button is hidden and the menu's contents are part of the header.
+  const menu = on => { $('menu').classList.toggle('open', on); $('menuButton').setAttribute('aria-expanded', on); };
+  $('menuButton').onclick = () => menu(!$('menu').classList.contains('open'));
+  document.addEventListener('click', e => { if (!e.target.closest('#menuButton')) menu(false); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('menu').classList.contains('open')) { menu(false); $('menuButton').focus(); }
+  });
   document.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || document.querySelector('dialog[open]')) return;
     const k = e.key.toLowerCase(), typing = e.target.matches('input:not([type=range]):not([type=checkbox])');
